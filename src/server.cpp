@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <sstream>
 
 int main(int argc, char **argv) {
   // Flush after every std::cout / std::cerr
@@ -56,11 +57,39 @@ int main(int argc, char **argv) {
   int client_fd = accept(server_fd, (struct sockaddr *) &client_addr, (socklen_t *) &client_addr_len);
   std::cout << "Client connected\n";
 
-  // Send response
-  char msg[] = "HTTP/1.1 200 OK\r\n\r\n";
-  send(client_fd, msg, sizeof(msg), 0);
-  close(client_fd);
+  // Parse Request Bytes
+  size_t buffer_size = 128;
+  auto *buffer = new char[buffer_size];
+  const ssize_t s = recv(client_fd, buffer, buffer_size - 1, 0);
 
+  if (s < 0) {
+    std::cerr << "recv failed\n";
+    close(server_fd);
+    close(client_fd);
+    return 1;
+  }
+  buffer[s] = '\0';
+
+  std::string request(buffer, s);
+  std::istringstream request_stream(request);
+  std::string method, path;
+  request_stream >> method >> path;
+
+  std::cout << method << " " << path << "\n";
+  delete[] buffer;
+
+  // Send response
+  std::string msg;
+  if (method == "GET" && path == "/") {
+    msg = "HTTP/1.1 200 OK\r\n\r\n";
+  } else {
+    msg = "HTTP/1.1 404 Not Found\r\n\r\n";
+  }
+
+  send(client_fd, msg.c_str(), msg.size(), 0);
+
+  // Close the server
+  close(client_fd);
   close(server_fd);
 
   return 0;
