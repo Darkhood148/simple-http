@@ -86,6 +86,17 @@ int main(int argc, char **argv) {
     std::string echo = path.substr(sizeof("/echo/") - 1);
     std::cout << echo << "\n";
     msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(echo.size()) + "\r\n\r\n" + echo;
+  } else if (method == "GET" && path == "/user-agent") {
+    std::string read;
+    while (request_stream >> read) {
+      if (read == "User-Agent:") {
+        break;
+      }
+    }
+    std::string uagent;
+    request_stream >> uagent;
+    std::cout << uagent << "\n";
+    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(uagent.size()) + "\r\n\r\n" + uagent;
   } else {
     msg = "HTTP/1.1 404 Not Found\r\n\r\n";
   }
