@@ -8,7 +8,10 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <sstream>
+#include <fstream>
 #include <thread>
+
+std::string dir;
 
 void parse_client_request(int client_fd) {
   // Parse Request Bytes
@@ -50,6 +53,18 @@ void parse_client_request(int client_fd) {
     request_stream >> uagent;
     std::cout << uagent << "\n";
     msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(uagent.size()) + "\r\n\r\n" + uagent;
+  } else if (method == "GET" && path.starts_with("/files/")) {
+    std::string filename = path.substr(sizeof("/files/") - 1);
+    std::string filepath = dir + filename;
+    std::cout << filepath << "\n";
+    if (std::ifstream file(filepath); !file) {
+      msg = "HTTP/1.1 404 Not Found\r\n\r\n";
+    } else {
+      std::ostringstream buf;
+      buf << file.rdbuf();
+      std::string contents = buf.str();
+      msg = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " + std::to_string(contents.size()) + "\r\n\r\n" + contents;
+    }
   } else {
     msg = "HTTP/1.1 404 Not Found\r\n\r\n";
   }
@@ -64,6 +79,11 @@ int main(int argc, char **argv) {
   // Flush after every std::cout / std::cerr
   std::cout << std::unitbuf;
   std::cerr << std::unitbuf;
+
+  if (argc > 1 && strcmp(argv[1], "--directory") == 0) {
+    dir = argv[2];
+    std::cout << "LFG " << dir << "\n";
+  }
   
   // You can use print statements as follows for debugging, they'll be visible when running tests.
   std::cout << "Logs from your program will appear here!\n";
