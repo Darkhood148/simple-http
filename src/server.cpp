@@ -92,6 +92,9 @@ void parse_client_request(int client_fd) {
     std::pmr::map<std::string, std::string> response_headers;
     response_headers["Content-Type"] = "text/plain";
     response_headers["Content-Length"] = std::to_string(echo.size());
+    if (headers["Accept-Encoding"] == "gzip") {
+      response_headers["Content-Encoding"] = "gzip";
+    }
     msg = create_response("HTTP/1.1", 200, "OK", response_headers, echo);
   } else if (method == "GET" && path == "/user-agent") {
     std::pmr::map<std::string, std::string> response_headers;
