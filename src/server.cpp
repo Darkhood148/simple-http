@@ -85,36 +85,37 @@ void parse_client_request(int client_fd) {
   // Send response
   std::string msg;
   if (method == "GET" && path == "/") {
-    msg = "HTTP/1.1 200 OK\r\n\r\n";
+    msg = create_response();
   } else if (method == "GET" && path.starts_with("/echo/")) {
     std::string echo = path.substr(sizeof("/echo/") - 1);
     std::cout << echo << "\n";
-    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(echo.size()) + "\r\n\r\n" +
-          echo;
+    std::pmr::map<std::string, std::string> response_headers;
+    response_headers["Content-Type"] = "text/plain";
+    response_headers["Content-Length"] = std::to_string(echo.size());
+    msg = create_response("HTTP/1.1", 200, "OK", response_headers, echo);
   } else if (method == "GET" && path == "/user-agent") {
-    std::string read;
-    // while (request_stream >> read) {
-    //   if (read == "User-Agent:") {
-    //     break;
-    //   }
-    // }
-    std::string uagent;
-    // request_stream >> uagent;
-    std::cout << uagent << "\n";
-    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(uagent.size()) + "\r\n\r\n"
-          + uagent;
+    std::pmr::map<std::string, std::string> response_headers;
+    const std::string response_body = headers["User-Agent"];
+    response_headers["Content-Type"] = "text/plain";
+    response_headers["Content-Length"] = std::to_string(response_body.size());
+    msg = create_response("HTTP/1.1", 200, "OK", response_headers, response_body);
   } else if (method == "GET" && path.starts_with("/files/")) {
     std::string filename = path.substr(sizeof("/files/") - 1);
     std::string filepath = dir + filename;
     std::cout << filepath << "\n";
     if (std::ifstream file(filepath); !file) {
-      msg = "HTTP/1.1 404 Not Found\r\n\r\n";
+      // msg = "HTTP/1.1 404 Not Found\r\n\r\n";
+      msg = create_response("HTTP/1.1", 404, "Not Found");
     } else {
       std::ostringstream buf;
       buf << file.rdbuf();
       std::string contents = buf.str();
-      msg = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
-            std::to_string(contents.size()) + "\r\n\r\n" + contents;
+      std::pmr::map<std::string, std::string> response_headers;
+      response_headers["Content-Type"] = "application/octet-stream";
+      response_headers["Content-Length"] = std::to_string(contents.size());
+      msg = create_response("HTTP/1.1", 200, "OK", response_headers, contents);
+      // msg = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
+      //       std::to_string(contents.size()) + "\r\n\r\n" + contents;
     }
   } else if (method == "POST" && path.starts_with("/files/")) {
     std::string filename = path.substr(sizeof("/files/") - 1);
@@ -126,7 +127,7 @@ void parse_client_request(int client_fd) {
       return;
     }
     file << body;
-    msg = create_response("HTTP/1.1", 200, "Created");
+    msg = create_response("HTTP/1.1", 201, "Created");
   } else {
     msg = "HTTP/1.1 404 Not Found\r\n\r\n";
   }
