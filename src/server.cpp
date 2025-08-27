@@ -104,7 +104,6 @@ void parse_client_request(int client_fd) {
     std::string filepath = dir + filename;
     std::cout << filepath << "\n";
     if (std::ifstream file(filepath); !file) {
-      // msg = "HTTP/1.1 404 Not Found\r\n\r\n";
       msg = create_response("HTTP/1.1", 404, "Not Found");
     } else {
       std::ostringstream buf;
@@ -114,8 +113,6 @@ void parse_client_request(int client_fd) {
       response_headers["Content-Type"] = "application/octet-stream";
       response_headers["Content-Length"] = std::to_string(contents.size());
       msg = create_response("HTTP/1.1", 200, "OK", response_headers, contents);
-      // msg = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
-      //       std::to_string(contents.size()) + "\r\n\r\n" + contents;
     }
   } else if (method == "POST" && path.starts_with("/files/")) {
     std::string filename = path.substr(sizeof("/files/") - 1);
@@ -151,8 +148,6 @@ int main(int argc, char **argv) {
   // You can use print statements as follows for debugging, they'll be visible when running tests.
   std::cout << "Logs from your program will appear here!\n";
 
-  // Uncomment this block to pass the first stage
-  //
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server_fd < 0) {
     std::cerr << "Failed to create server socket\n";
