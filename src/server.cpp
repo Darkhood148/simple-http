@@ -9,13 +9,61 @@
 #include <netdb.h>
 #include <sstream>
 #include <fstream>
+#include <map>
 #include <thread>
 
 std::string dir;
 
+void parse_http(const std::string &request, std::string &method, std::string &path, std::string &protocol,
+                std::pmr::map<std::string, std::string> &headers, std::string &body) {
+  std::istringstream request_stream(request);
+
+  // Break down http request line by line
+  request_stream >> method >> path >> protocol;
+  request_stream.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+  std::string line;
+  while (std::getline(request_stream, line)) {
+    if (line.empty() || line == "\r") {
+      break;
+    }
+
+    if (!line.empty() && line.ends_with('\r')) {
+      line.pop_back();
+    }
+
+    auto pos = line.find(':');
+    if (pos != std::string::npos) {
+      std::string key = line.substr(0, pos);
+      std::string value = line.substr(pos + 1);
+      if (!value.empty() && value[0] == ' ')
+        value.erase(0, 1); // trim leading space
+      headers[key] = value;
+    }
+  }
+
+  auto it = headers.find("Content-Length");
+  if (it != headers.end()) {
+    int length = std::stoi(it->second);
+    body.resize(length);
+    request_stream.read(&body[0], length);
+  }
+}
+
+std::string create_response(std::string protocol = "HTTP/1.1", int status_code = 200, std::string msg = "OK",
+                     std::pmr::map<std::string, std::string> headers = {}, std::string body = "") {
+  msg = protocol + " " + std::to_string(status_code) + " " + msg + "\r\n";
+  for (const auto &[key, value] : headers) {
+    msg += key + ": " + value + "\r\n";
+  }
+  msg += "\r\n";
+  msg += body;
+  return msg;
+}
+
 void parse_client_request(int client_fd) {
   // Parse Request Bytes
-  size_t buffer_size = 128;
+  size_t buffer_size = 256;
   auto *buffer = new char[buffer_size];
   const ssize_t s = recv(client_fd, buffer, buffer_size - 1, 0);
 
@@ -27,12 +75,12 @@ void parse_client_request(int client_fd) {
   buffer[s] = '\0';
 
   std::string request(buffer, s);
-  std::istringstream request_stream(request);
-  std::string method, path;
-  request_stream >> method >> path;
+  std::string method, path, protocol, body;
+  std::pmr::map<std::string, std::string> headers;
+  parse_http(request, method, path, protocol, headers, body);
 
-  std::cout << method << " " << path << "\n";
   delete[] buffer;
+  std::cout << method << " " << path << " " << protocol << " " << body << std::endl;
 
   // Send response
   std::string msg;
@@ -41,18 +89,20 @@ void parse_client_request(int client_fd) {
   } else if (method == "GET" && path.starts_with("/echo/")) {
     std::string echo = path.substr(sizeof("/echo/") - 1);
     std::cout << echo << "\n";
-    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(echo.size()) + "\r\n\r\n" + echo;
+    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(echo.size()) + "\r\n\r\n" +
+          echo;
   } else if (method == "GET" && path == "/user-agent") {
     std::string read;
-    while (request_stream >> read) {
-      if (read == "User-Agent:") {
-        break;
-      }
-    }
+    // while (request_stream >> read) {
+    //   if (read == "User-Agent:") {
+    //     break;
+    //   }
+    // }
     std::string uagent;
-    request_stream >> uagent;
+    // request_stream >> uagent;
     std::cout << uagent << "\n";
-    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(uagent.size()) + "\r\n\r\n" + uagent;
+    msg = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + std::to_string(uagent.size()) + "\r\n\r\n"
+          + uagent;
   } else if (method == "GET" && path.starts_with("/files/")) {
     std::string filename = path.substr(sizeof("/files/") - 1);
     std::string filepath = dir + filename;
@@ -63,8 +113,20 @@ void parse_client_request(int client_fd) {
       std::ostringstream buf;
       buf << file.rdbuf();
       std::string contents = buf.str();
-      msg = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " + std::to_string(contents.size()) + "\r\n\r\n" + contents;
+      msg = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " +
+            std::to_string(contents.size()) + "\r\n\r\n" + contents;
     }
+  } else if (method == "POST" && path.starts_with("/files/")) {
+    std::string filename = path.substr(sizeof("/files/") - 1);
+    std::string filepath = dir + filename;
+
+    std::ofstream file(filepath);
+    if (!file) {
+      std::cerr << "Error: Could not open file " << filepath << "\n";
+      return;
+    }
+    file << body;
+    msg = create_response("HTTP/1.1", 200, "Created");
   } else {
     msg = "HTTP/1.1 404 Not Found\r\n\r\n";
   }
@@ -84,7 +146,7 @@ int main(int argc, char **argv) {
     dir = argv[2];
     std::cout << "LFG " << dir << "\n";
   }
-  
+
   // You can use print statements as follows for debugging, they'll be visible when running tests.
   std::cout << "Logs from your program will appear here!\n";
 
@@ -92,8 +154,8 @@ int main(int argc, char **argv) {
   //
   int server_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server_fd < 0) {
-   std::cerr << "Failed to create server socket\n";
-   return 1;
+    std::cerr << "Failed to create server socket\n";
+    return 1;
   }
 
   // Since the tester restarts your program quite often, setting SO_REUSEADDR
@@ -130,7 +192,7 @@ int main(int argc, char **argv) {
     std::cout << "Client connected\n";
 
     std::thread t(parse_client_request, client_fd);
-    t.detach();  // Let the thread run independently
+    t.detach(); // Let the thread run independently
   }
   close(server_fd);
   return 0;
