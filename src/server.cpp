@@ -92,8 +92,20 @@ void parse_client_request(int client_fd) {
     std::pmr::map<std::string, std::string> response_headers;
     response_headers["Content-Type"] = "text/plain";
     response_headers["Content-Length"] = std::to_string(echo.size());
-    if (headers["Accept-Encoding"] == "gzip") {
-      response_headers["Content-Encoding"] = "gzip";
+    if (!headers["Accept-Encoding"].empty()) {
+      std::stringstream ss(headers["Accept-Encoding"]);
+      std::string t;
+      char del = ',';
+      while (getline(ss, t, del)) {
+        std::cout << t << "\n";
+        if (t[0] == ' ') {
+          t.erase(0, 1);
+        }
+        if (t == "gzip") {
+          response_headers["Content-Encoding"] = "gzip";
+          break;
+        }
+      }
     }
     msg = create_response("HTTP/1.1", 200, "OK", response_headers, echo);
   } else if (method == "GET" && path == "/user-agent") {
@@ -129,7 +141,7 @@ void parse_client_request(int client_fd) {
     file << body;
     msg = create_response("HTTP/1.1", 201, "Created");
   } else {
-    msg = "HTTP/1.1 404 Not Found\r\n\r\n";
+    msg = create_response("HTTP/1.1", 404, "Not Found");
   }
 
   send(client_fd, msg.c_str(), msg.size(), 0);
