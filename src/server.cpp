@@ -116,7 +116,6 @@ void parse_client_request(int client_fd) {
       std::string t;
       char del = ',';
       while (getline(ss, t, del)) {
-        std::cout << t << "\n";
         if (t[0] == ' ') {
           t.erase(0, 1);
         }
@@ -142,7 +141,6 @@ void parse_client_request(int client_fd) {
   } else if (method == "GET" && path.starts_with("/files/")) {
     std::string filename = path.substr(sizeof("/files/") - 1);
     std::string filepath = dir + filename;
-    std::cout << filepath << "\n";
     if (std::ifstream file(filepath); !file) {
       msg = create_response("HTTP/1.1", 404, "Not Found");
     } else {
@@ -182,7 +180,6 @@ int main(int argc, char **argv) {
 
   if (argc > 1 && strcmp(argv[1], "--directory") == 0) {
     dir = argv[2];
-    std::cout << "LFG " << dir << "\n";
   }
 
   // You can use print statements as follows for debugging, they'll be visible when running tests.
