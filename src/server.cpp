@@ -11,8 +11,26 @@
 #include <fstream>
 #include <map>
 #include <thread>
+#include <zlib.h>
 
 std::string dir;
+
+int compressToGzip(const char* input, int inputSize, char* output, int outputSize)
+{
+  z_stream zs;
+  zs.zalloc = Z_NULL;
+  zs.zfree = Z_NULL;
+  zs.opaque = Z_NULL;
+  zs.avail_in = (uInt)inputSize;
+  zs.next_in = (Bytef *)input;
+  zs.avail_out = (uInt)outputSize;
+  zs.next_out = (Bytef *)output;
+
+  deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 | 16, 8, Z_DEFAULT_STRATEGY);
+  deflate(&zs, Z_FINISH);
+  deflateEnd(&zs);
+  return zs.total_out;
+}
 
 void parse_http(const std::string &request, std::string &method, std::string &path, std::string &protocol,
                 std::pmr::map<std::string, std::string> &headers, std::string &body) {
@@ -92,6 +110,7 @@ void parse_client_request(int client_fd) {
     std::pmr::map<std::string, std::string> response_headers;
     response_headers["Content-Type"] = "text/plain";
     response_headers["Content-Length"] = std::to_string(echo.size());
+    std::string response_body = echo;
     if (!headers["Accept-Encoding"].empty()) {
       std::stringstream ss(headers["Accept-Encoding"]);
       std::string t;
@@ -106,8 +125,14 @@ void parse_client_request(int client_fd) {
           break;
         }
       }
+      if (response_headers["Content-Encoding"] == "gzip") {
+        char compressed[buffer_size];
+        int compressed_size = compressToGzip(echo.c_str(), echo.size(), compressed, buffer_size);
+        response_body.assign(compressed, compressed_size);
+        response_headers["Content-Length"] = std::to_string(response_body.size());
+      }
     }
-    msg = create_response("HTTP/1.1", 200, "OK", response_headers, echo);
+    msg = create_response("HTTP/1.1", 200, "OK", response_headers, response_body);
   } else if (method == "GET" && path == "/user-agent") {
     std::pmr::map<std::string, std::string> response_headers;
     const std::string response_body = headers["User-Agent"];
